@@ -1,7 +1,7 @@
 backend:
   name: github
   repo: sn1kssss/uyutnoe-pletenie
-  branch: admin-test
+  branch: main
 
 locale: ru
 
