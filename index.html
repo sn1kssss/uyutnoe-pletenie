@@ -18,6 +18,8 @@
 .hero-photo{width:min(100%,390px);height:390px;object-fit:cover;border-radius:24px;box-shadow:0 24px 55px #24332830;position:relative;z-index:1}
 @media(max-width:540px){.photo-gallery{height:225px}.hero-photo{height:330px;width:100%}}
 .handmade-note{display:inline-flex;align-items:center;gap:6px;margin:0 0 9px;padding:5px 10px;border-radius:999px;background:#edf0e8;color:#405846;font-size:12px;font-weight:700}
+.photo-gallery.single{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr)}
+.no-photo{display:grid;place-items:center;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -42,12 +44,13 @@
 <script>
 const phone='79172325554', cart={};
 const money=n=>new Intl.NumberFormat('ru-RU').format(n)+' ₽';
-const products=[...document.querySelectorAll('.product')].map(el=>({id:el.dataset.id,name:el.dataset.name,price:+el.dataset.price}));
+let products=[...document.querySelectorAll('.product')].map(el=>({id:el.dataset.id,name:el.dataset.name,price:+el.dataset.price}));
 const overlay=document.getElementById('overlay'),items=document.getElementById('cartItems'),checkout=document.getElementById('checkout');
+function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function count(){return Object.values(cart).reduce((a,b)=>a+b,0)}
-function render(){document.getElementById('cartCount').textContent=count();const chosen=products.filter(p=>cart[p.id]);if(!chosen.length){items.innerHTML='<div class="empty">В корзине пока пусто.<br>Добавьте товары из каталога ♡</div>';checkout.style.display='none';return}checkout.style.display='block';items.innerHTML=chosen.map(p=>`<div class="cart-line"><div><b>${p.name}</b><small>${money(p.price)} за шт.</small><div class="qty"><button data-action="minus" data-id="${p.id}">−</button><span>${cart[p.id]}</span><button data-action="plus" data-id="${p.id}">+</button><button class="remove" data-action="remove" data-id="${p.id}">Удалить</button></div></div><b>${money(p.price*cart[p.id])}</b></div>`).join('');document.getElementById('total').textContent=money(chosen.reduce((s,p)=>s+p.price*cart[p.id],0))}
+function render(){document.getElementById('cartCount').textContent=count();const chosen=products.filter(p=>cart[p.id]);if(!chosen.length){items.innerHTML='<div class="empty">В корзине пока пусто.<br>Добавьте товары из каталога ♡</div>';checkout.style.display='none';return}checkout.style.display='block';items.innerHTML=chosen.map(p=>`<div class="cart-line"><div><b>${escapeHtml(p.name)}</b><small>${money(p.price)} за шт.</small><div class="qty"><button data-action="minus" data-id="${p.id}">−</button><span>${cart[p.id]}</span><button data-action="plus" data-id="${p.id}">+</button><button class="remove" data-action="remove" data-id="${p.id}">Удалить</button></div></div><b>${money(p.price*cart[p.id])}</b></div>`).join('');document.getElementById('total').textContent=money(chosen.reduce((s,p)=>s+p.price*cart[p.id],0))}
 function toast(){const t=document.getElementById('toast');t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1500)}
-document.querySelectorAll('.add').forEach(b=>b.addEventListener('click',()=>{const id=b.closest('.product').dataset.id;cart[id]=(cart[id]||0)+1;render();toast()}));
+document.getElementById('products').addEventListener('click',e=>{const b=e.target.closest('.add');if(!b)return;const id=b.closest('.product').dataset.id;cart[id]=(cart[id]||0)+1;render();toast()});
 document.querySelectorAll('.filter').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.filter').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.product').forEach(p=>p.style.display=b.dataset.filter==='all'||p.dataset.category===b.dataset.filter?'flex':'none')}));
 document.getElementById('openCart').onclick=()=>{overlay.classList.add('show');render()};
 document.getElementById('closeCart').onclick=()=>overlay.classList.remove('show');
@@ -55,5 +58,58 @@ overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.classList.rem
 items.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b)return;const id=b.dataset.id;if(b.dataset.action==='plus')cart[id]++;if(b.dataset.action==='minus')cart[id]--;if(b.dataset.action==='remove'||cart[id]<=0)delete cart[id];render()});
 document.getElementById('orderForm').addEventListener('submit',e=>{e.preventDefault();const chosen=products.filter(p=>cart[p.id]);if(!chosen.length)return;const f=new FormData(e.target);const lines=chosen.map(p=>`• ${p.name} — ${cart[p.id]} шт. × ${money(p.price)} = ${money(p.price*cart[p.id])}`);const total=chosen.reduce((s,p)=>s+p.price*cart[p.id],0);const msg=`Ваш заказ:\n\n${lines.join('\n')}\n\nИтого: ${money(total)}\nИмя: ${f.get('customer')}\nТелефон для связи: ${f.get('tel')}\nПолучение: ${f.get('delivery')}\nКомментарий: ${f.get('comment')||'нет'}\n\nПозвоните продавцу по номеру 8 917 232-55-54 и сообщите данные заказа.`;window.alert(msg);window.location.href='tel:+79172325554';});
 render();
+
+async function syncCatalog(){
+  try {
+    const response = await fetch('/data/products.json', {cache:'no-store'});
+    if (!response.ok) throw new Error('Catalog unavailable');
+    const data = await response.json();
+    if (!Array.isArray(data.products)) throw new Error('Invalid catalog');
+    const grid = document.getElementById('products');
+    const originals = new Map([...grid.querySelectorAll('.product')].map(card=>[card.dataset.name,card]));
+    const fragment = document.createDocumentFragment();
+    const next = [];
+    for (const entry of data.products) {
+      if (!entry || typeof entry.title !== 'string' || !entry.title.trim()) continue;
+      const price = Number(entry.price);
+      if (entry.price == null || entry.price === '' || !Number.isFinite(price) || price < 0) continue;
+      const original = originals.get(entry.title);
+      const card = original ? original.cloneNode(true) : document.createElement('article');
+      if (!original) {
+        card.className = 'product';
+        card.innerHTML = '<div class="photo-gallery single"><div class="no-photo">Фото пока нет</div></div><div class="product-body"><h3></h3><div class="handmade-note">✦ Создано своими руками · ручная работа</div><p></p><div class="price-row"><div class="price"></div><button class="btn small add">В корзину +</button></div></div>';
+        card.querySelector('h3').textContent = entry.title;
+      }
+      const id = 'catalog-' + next.length;
+      card.dataset.id = id;
+      card.dataset.name = entry.title;
+      card.dataset.price = String(price);
+      card.dataset.category = /кашпо/i.test(entry.title) ? 'pot' : /юбк/i.test(entry.title) ? 'skirt' : 'other';
+      card.querySelector('.price').textContent = money(price);
+      if (typeof entry.description === 'string') card.querySelector('.product-body p').textContent = entry.description;
+      if (typeof entry.image === 'string' && entry.image.trim()) {
+        try {
+          const url = new URL(entry.image, location.href);
+          if (['http:', 'https:'].includes(url.protocol)) {
+            const gallery = card.querySelector('.photo-gallery');
+            const img = gallery.querySelector('img');
+            if (img) img.src = url.href;
+            else { const photo = document.createElement('img'); photo.src = url.href; photo.alt = entry.title; gallery.replaceChildren(photo); }
+          }
+        } catch (error) { console.warn('Invalid image URL', error); }
+      }
+      next.push({id,name:entry.title,price});
+      fragment.append(card);
+    }
+    for (const id of Object.keys(cart)) delete cart[id];
+    products = next;
+    grid.replaceChildren(fragment);
+    if (!next.length) grid.textContent = 'В каталоге пока нет товаров.';
+    const active = document.querySelector('.filter.active');
+    if (active) active.click();
+    render();
+  } catch (error) { console.warn('Catalog sync:', error); }
+}
+syncCatalog();
 </script>
 </body></html>

@@ -1,0 +1,26 @@
+backend:
+  name: github
+  repo: sn1kssss/uyutnoe-pletenie
+  branch: main
+
+locale: ru
+
+media_folder: "images/uploads"
+public_folder: "/images/uploads"
+
+collections:
+  - name: "catalog"
+    label: "Каталог товаров"
+    files:
+      - name: "products"
+        label: "Товары"
+        file: "data/products.json"
+        fields:
+          - name: "products"
+            label: "Список товаров"
+            widget: "list"
+            fields:
+              - {label: "Название", name: "title", widget: "string"}
+              - {label: "Цена", name: "price", widget: "number"}
+              - {label: "Описание", name: "description", widget: "text"}
+              - {label: "Фотография", name: "image", widget: "image", required: false}
