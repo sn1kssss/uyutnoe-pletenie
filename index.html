@@ -55,5 +55,34 @@ overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.classList.rem
 items.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b)return;const id=b.dataset.id;if(b.dataset.action==='plus')cart[id]++;if(b.dataset.action==='minus')cart[id]--;if(b.dataset.action==='remove'||cart[id]<=0)delete cart[id];render()});
 document.getElementById('orderForm').addEventListener('submit',e=>{e.preventDefault();const chosen=products.filter(p=>cart[p.id]);if(!chosen.length)return;const f=new FormData(e.target);const lines=chosen.map(p=>`• ${p.name} — ${cart[p.id]} шт. × ${money(p.price)} = ${money(p.price*cart[p.id])}`);const total=chosen.reduce((s,p)=>s+p.price*cart[p.id],0);const msg=`Ваш заказ:\n\n${lines.join('\n')}\n\nИтого: ${money(total)}\nИмя: ${f.get('customer')}\nТелефон для связи: ${f.get('tel')}\nПолучение: ${f.get('delivery')}\nКомментарий: ${f.get('comment')||'нет'}\n\nПозвоните продавцу по номеру 8 917 232-55-54 и сообщите данные заказа.`;window.alert(msg);window.location.href='tel:+79172325554';});
 render();
+
+async function syncCatalog(){
+  try {
+    const response = await fetch('/data/products.json', {cache:'no-store'});
+    if (!response.ok) throw new Error('Catalog unavailable');
+    const data = await response.json();
+    if (!Array.isArray(data.products)) throw new Error('Invalid catalog');
+    for (const card of document.querySelectorAll('.product')) {
+      const entry = data.products.find(p => p.title === card.dataset.name);
+      if (!entry) continue;
+      const price = Number(entry.price);
+      if (entry.price == null || entry.price === '' || !Number.isFinite(price) || price < 0) continue;
+      card.dataset.price = String(price);
+      card.querySelector('.price').textContent = money(price);
+      const item = products.find(p => p.id === card.dataset.id);
+      if (item) item.price = price;
+      if (typeof entry.description === 'string') card.querySelector('.product-body p').textContent = entry.description;
+      if (typeof entry.image === 'string' && entry.image.trim()) {
+        const url = new URL(entry.image, location.href);
+        if (['http:', 'https:'].includes(url.protocol)) {
+          const img = card.querySelector('.photo-gallery img');
+          if (img) img.src = url.href;
+        }
+      }
+    }
+    render();
+  } catch (error) { console.warn('Catalog sync:', error); }
+}
+syncCatalog();
 </script>
 </body></html>
