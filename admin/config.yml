@@ -23,4 +23,4 @@ collections:
               - {label: "Название", name: "title", widget: "string"}
               - {label: "Цена", name: "price", widget: "number"}
               - {label: "Описание", name: "description", widget: "text"}
-              - {label: "Фотография", name: "image", widget: "image"}
+              - {label: "Фотография", name: "image", widget: "image", required: false}
